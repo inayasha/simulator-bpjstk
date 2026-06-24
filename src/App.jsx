@@ -172,6 +172,162 @@ const Badge = ({ children, color = "blue" }) => (
   </span>
 );
 
+// Reusable: slider + bound number field (two-way). Single source of truth = `value`.
+const SliderInput = ({ label, badge, value, onChange, min, max, step = 1, suffix = "", rangeLabels }) => {
+  const [text, setText] = useState(String(value));
+
+  // Resync from outside (e.g. slider drag) WITHOUT clobbering in-progress typing like "0."
+  useEffect(() => {
+    if (Number(text) !== value) setText(String(value));
+  }, [value]);
+
+  const clamp = (n) => Math.min(max, Math.max(min, n));
+
+  const handleText = (e) => {
+    const raw = e.target.value;
+    setText(raw);
+    if (raw === "" || raw === "-" || raw === "." || raw === "-.") return;
+    const n = Number(raw);
+    if (!Number.isNaN(n)) onChange(clamp(n));
+  };
+
+  const handleBlur = () => {
+    const n = Number(text);
+    if (text === "" || Number.isNaN(n)) { setText(String(value)); return; }
+    const c = clamp(n);
+    onChange(c);
+    setText(String(c));
+  };
+
+  return (
+    <div>
+      <label className="flex justify-between text-sm font-medium text-gray-600 mb-1">
+        <span>{label}</span>
+        {badge != null && <span className="text-blue-600 font-bold">{badge}</span>}
+      </label>
+      <div className="flex items-center gap-3">
+        <input
+          type="range"
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          onChange={(e) => onChange(Number(e.target.value))}
+          className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+        />
+        <div className="relative w-24 shrink-0">
+          <input
+            type="number"
+            inputMode="decimal"
+            min={min}
+            max={max}
+            step={step}
+            value={text}
+            onChange={handleText}
+            onBlur={handleBlur}
+            className="w-full p-2 pr-9 border border-gray-300 rounded-lg text-sm text-right tabular-nums focus:ring-2 focus:ring-blue-500 outline-none"
+          />
+          {suffix && (
+            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">{suffix}</span>
+          )}
+        </div>
+      </div>
+      {rangeLabels && (
+        <div className="flex justify-between text-xs text-gray-400 mt-1">
+          {rangeLabels.map((l, i) => <span key={i}>{l}</span>)}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// Reusable: slider (total months) + two bound number fields (years & months).
+const TenureSliderInput = ({ label, badge, value, onChange, min = 0, max = 600 }) => {
+  const maxYears = Math.floor(max / 12);
+  const [yText, setYText] = useState(String(Math.floor(value / 12)));
+  const [mText, setMText] = useState(String(value % 12));
+
+  // Resync both fields when value changes from outside (e.g. slider drag)
+  useEffect(() => {
+    const y = Math.floor(value / 12);
+    const m = value % 12;
+    if (Number(yText) !== y) setYText(String(y));
+    if (Number(mText) !== m) setMText(String(m));
+  }, [value]);
+
+  const clampTotal = (t) => Math.min(max, Math.max(min, t));
+
+  const handleYear = (e) => {
+    const raw = e.target.value;
+    setYText(raw);
+    if (raw === "" || raw === "-") return;
+    const y = Math.max(0, Math.floor(Number(raw)));
+    const m = Math.min(11, Math.max(0, Math.floor(Number(mText) || 0)));
+    if (!Number.isNaN(y)) onChange(clampTotal(y * 12 + m));
+  };
+
+  const handleMonth = (e) => {
+    const raw = e.target.value;
+    setMText(raw);
+    if (raw === "" || raw === "-") return;
+    const m = Math.min(11, Math.max(0, Math.floor(Number(raw))));
+    const y = Math.max(0, Math.floor(Number(yText) || 0));
+    if (!Number.isNaN(m)) onChange(clampTotal(y * 12 + m));
+  };
+
+  // On blur, snap both fields back to the canonical breakdown of `value`
+  const handleBlur = () => {
+    setYText(String(Math.floor(value / 12)));
+    setMText(String(value % 12));
+  };
+
+  return (
+    <div>
+      <label className="flex justify-between text-sm font-medium text-gray-600 mb-1">
+        <span>{label}</span>
+        {badge != null && <span className="text-blue-600 font-bold">{badge}</span>}
+      </label>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={1}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+      />
+      <div className="flex items-center justify-end gap-2 mt-2">
+        <div className="relative w-20">
+          <input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={maxYears}
+            value={yText}
+            onChange={handleYear}
+            onBlur={handleBlur}
+            className="w-full p-2 pr-9 border border-gray-300 rounded-lg text-sm text-right tabular-nums focus:ring-2 focus:ring-blue-500 outline-none"
+          />
+          <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">th</span>
+        </div>
+        <div className="relative w-20">
+          <input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={11}
+            value={mText}
+            onChange={handleMonth}
+            onBlur={handleBlur}
+            className="w-full p-2 pr-9 border border-gray-300 rounded-lg text-sm text-right tabular-nums focus:ring-2 focus:ring-blue-500 outline-none"
+          />
+          <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">bln</span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const BenefitItem = ({ label, amount, highlight, isNonCash, details }) => {
   const [isOpen, setIsOpen] = useState(false);
   
@@ -1352,43 +1508,27 @@ export default function BPJSSimulatorApp() {
                       </div>
 
                       {/* NEW: TENURE INPUT (MONTHS) */}
-                      <div>
-                        <label className="flex justify-between text-sm font-medium text-gray-600 mb-1">
-                            <span>Lama Bekerja / Masa Iur</span>
-                            <span className="text-blue-600 font-bold">{displayTenure()}</span>
-                        </label>
-                        <input 
-                            type="range" 
-                            min="0" 
-                            max="600" 
-                            step="1"
-                            value={tenureMonths}
-                            onChange={(e) => setTenureMonths(Number(e.target.value))}
-                            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-                        />
-                      </div>
+                      <TenureSliderInput
+                        label="Lama Bekerja / Masa Iur"
+                        badge={displayTenure()}
+                        value={tenureMonths}
+                        onChange={setTenureMonths}
+                        min={0}
+                        max={600}
+                      />
 
                       {/* NEW: ANNUAL YIELD INPUT */}
-                      <div>
-                        <label className="flex justify-between text-sm font-medium text-gray-600 mb-1">
-                            <span>Estimasi Bunga JHT/JP per Tahun</span>
-                            <span className="text-blue-600 font-bold">{annualYield}%</span>
-                        </label>
-                        <input 
-                            type="range" 
-                            min="0" 
-                            max="10" 
-                            step="0.1"
-                            value={annualYield}
-                            onChange={(e) => setAnnualYield(Number(e.target.value))}
-                            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-                        />
-                         <div className="flex justify-between text-xs text-gray-400 mt-1">
-                            <span>0% (Flat)</span>
-                            <span>5.5% (Avg)</span>
-                            <span>10% (High)</span>
-                        </div>
-                      </div>
+                      <SliderInput
+                        label="Estimasi Bunga JHT/JP per Tahun"
+                        badge={`${annualYield}%`}
+                        value={annualYield}
+                        onChange={setAnnualYield}
+                        min={0}
+                        max={10}
+                        step={0.1}
+                        suffix="%"
+                        rangeLabels={["0% (Flat)", "5.5% (Avg)", "10% (High)"]}
+                      />
 
                       <div>
                         <label className="block text-sm font-medium text-gray-600 mb-1">Tingkat Risiko Kerja (JKK)</label>
@@ -1443,40 +1583,27 @@ export default function BPJSSimulatorApp() {
                           </div>
                       </div>
 
-                      <div>
-                        <label className="flex justify-between text-sm font-medium text-gray-600 mb-1">
-                            <span>Lama Kepesertaan</span>
-                            <span className="text-blue-600 font-bold">{displayTenure()}</span>
-                        </label>
-                        <input 
-                            type="range" min="0" max="600" step="1"
-                            value={tenureMonths}
-                            onChange={(e) => setTenureMonths(Number(e.target.value))}
-                            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-                        />
-                      </div>
+                      <TenureSliderInput
+                        label="Lama Kepesertaan"
+                        badge={displayTenure()}
+                        value={tenureMonths}
+                        onChange={setTenureMonths}
+                        min={0}
+                        max={600}
+                      />
 
                        {/* NEW: ANNUAL YIELD INPUT */}
-                      <div>
-                        <label className="flex justify-between text-sm font-medium text-gray-600 mb-1">
-                            <span>Estimasi Bunga JHT per Tahun</span>
-                            <span className="text-blue-600 font-bold">{annualYield}%</span>
-                        </label>
-                        <input 
-                            type="range" 
-                            min="0" 
-                            max="10" 
-                            step="0.1"
-                            value={annualYield}
-                            onChange={(e) => setAnnualYield(Number(e.target.value))}
-                            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-                        />
-                         <div className="flex justify-between text-xs text-gray-400 mt-1">
-                            <span>0% (Flat)</span>
-                            <span>5.5% (Avg)</span>
-                            <span>10% (High)</span>
-                        </div>
-                      </div>
+                      <SliderInput
+                        label="Estimasi Bunga JHT per Tahun"
+                        badge={`${annualYield}%`}
+                        value={annualYield}
+                        onChange={setAnnualYield}
+                        min={0}
+                        max={10}
+                        step={0.1}
+                        suffix="%"
+                        rangeLabels={["0% (Flat)", "5.5% (Avg)", "10% (High)"]}
+                      />
 
                     </div>
                   )}
@@ -1514,21 +1641,14 @@ export default function BPJSSimulatorApp() {
                         </div>
 
                         {/* ADDED TENURE SLIDER TO JAKON */}
-                        <div>
-                            <label className="flex justify-between text-sm font-medium text-gray-600 mb-1">
-                                <span>Lama Bekerja / Masa Iur</span>
-                                <span className="text-blue-600 font-bold">{displayTenure()}</span>
-                            </label>
-                            <input 
-                                type="range" 
-                                min="0" 
-                                max="600" 
-                                step="1"
-                                value={tenureMonths}
-                                onChange={(e) => setTenureMonths(Number(e.target.value))}
-                                className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-                            />
-                        </div>
+                        <TenureSliderInput
+                        label="Lama Bekerja / Masa Iur"
+                        badge={displayTenure()}
+                        value={tenureMonths}
+                        onChange={setTenureMonths}
+                        min={0}
+                        max={600}
+                      />
                       </div>
                   )}
 
@@ -1588,43 +1708,27 @@ export default function BPJSSimulatorApp() {
                       </div>
 
                       {/* PMI Tenure */}
-                      <div>
-                        <label className="flex justify-between text-sm font-medium text-gray-600 mb-1">
-                            <span>Lama Bekerja / Masa Iur</span>
-                            <span className="text-blue-600 font-bold">{displayTenure()}</span>
-                        </label>
-                        <input 
-                            type="range" 
-                            min="0" 
-                            max="600" 
-                            step="1"
-                            value={tenureMonths}
-                            onChange={(e) => setTenureMonths(Number(e.target.value))}
-                            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-                        />
-                      </div>
+                      <TenureSliderInput
+                        label="Lama Bekerja / Masa Iur"
+                        badge={displayTenure()}
+                        value={tenureMonths}
+                        onChange={setTenureMonths}
+                        min={0}
+                        max={600}
+                      />
 
                        {/* NEW: ANNUAL YIELD INPUT */}
-                      <div>
-                        <label className="flex justify-between text-sm font-medium text-gray-600 mb-1">
-                            <span>Estimasi Bunga JHT per Tahun</span>
-                            <span className="text-blue-600 font-bold">{annualYield}%</span>
-                        </label>
-                        <input 
-                            type="range" 
-                            min="0" 
-                            max="10" 
-                            step="0.1"
-                            value={annualYield}
-                            onChange={(e) => setAnnualYield(Number(e.target.value))}
-                            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-                        />
-                         <div className="flex justify-between text-xs text-gray-400 mt-1">
-                            <span>0% (Flat)</span>
-                            <span>5.5% (Avg)</span>
-                            <span>10% (High)</span>
-                        </div>
-                      </div>
+                      <SliderInput
+                        label="Estimasi Bunga JHT per Tahun"
+                        badge={`${annualYield}%`}
+                        value={annualYield}
+                        onChange={setAnnualYield}
+                        min={0}
+                        max={10}
+                        step={0.1}
+                        suffix="%"
+                        rangeLabels={["0% (Flat)", "5.5% (Avg)", "10% (High)"]}
+                      />
 
                       </div>
                   )}
